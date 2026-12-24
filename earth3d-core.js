@@ -206,6 +206,7 @@
     for (const c of o.contours || []) poly(c.major ? 'CONTOUR-MAJOR' : 'CONTOUR-MINOR', c.major ? '1' : '8', c.pts, c.lv, c.closed);
     if (o.boundary && o.boundary.length > 2) poly('SITE-BOUNDARY', '3', o.boundary, 0, true);
     if (o.profile && o.profile.length > 1) poly('PROFILE', '5', o.profile, null, false);
+    for (const q of o.polys || []) poly(q.layer, String(q.color || 7), q.pts, q.elev == null ? 0 : q.elev, !!q.closed);   // any other linework, such as a land plan
     const th = o.textHeight || 1;
     for (const s of o.spots || []) {
       L.push('0', 'POINT', '8', 'SPOT-ELEV', '10', f(s.x), '20', f(s.y), '30', f(s.z));

@@ -6,6 +6,7 @@ Pick any site in the world (address, lat/lon, or map click; square or drawn boun
 - **Exports:** contours (DXF), a TIN surface (LandXML), points (PNEZD), a ground profile (CSV) and an image.
 - **Data:** USGS 3DEP lidar in the US, down to 1 m spacing. AWS Terrain Tiles elsewhere (~5-30 m).
 - **Profile:** click points on the map or the model for a ground profile with stations.
-- **Run it:** no build. Keep `index.html`, `earth3d-core.js` and `earth3d-zones.js` together and open `index.html` in a desktop browser, or host the folder (e.g. GitHub Pages). Needs internet.
+- **Land plan:** lay out homes, commercial and mixed-use sites, parking, roads, ponds, golf holes and airfield pieces on the terrain, with yields, rough cut and fill, a realistic look, and exports (CSV, DXF, 4K image, GLB scene).
+- **Run it:** no build. Keep `index.html` and the four `.js` files beside it together and open `index.html` in a desktop browser, or host the folder (e.g. GitHub Pages). Needs internet.
 
 Positions and elevations come from public lidar and imagery: good to a few feet, grid coordinates with no ground scale factor. For planning and feasibility quantities. Not a survey and not survey control.

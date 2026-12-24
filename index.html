@@ -74,14 +74,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .note { font-size: .78rem; color: var(--muted); line-height: 1.45; margin: 0; }
 .crsline { font-family: var(--f-mono); font-size: .74rem; color: var(--fg); margin: 6px 0 0; line-height: 1.5; }
 
-.stage { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; min-height: 0; }
+.stage { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs button { min-width: 96px; }
 .tabs button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .tabs #prof-btn { margin-left: 12px; }
 .tabs #prof-btn[aria-pressed="true"] { background: var(--water); border-color: var(--water); color: #fff; }
 .tabs .hint { margin-left: auto; align-self: center; font-size: .8rem; color: var(--muted); }
-.pane { position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--scene); min-height: 320px; }
+.pane { flex: 1 1 auto; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--scene); min-height: 320px; }
 #map { position: absolute; inset: 0; background: var(--scene); }
 .mapbtns { position: absolute; right: 10px; top: 10px; z-index: 500; display: flex; gap: 4px; }
 .mapbtns button { background: var(--panel); min-height: 32px; padding: 4px 10px; }
@@ -99,6 +99,24 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .prof-head button { min-height: 30px; padding: 3px 10px; }
 #prof-svg { display: block; width: 100%; height: 170px; touch-action: none; }
 #prof-svg text { font: 11px var(--f-mono); fill: var(--muted); }
+.tabs #lp-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.lpbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.lpbar button { min-height: 32px; padding: 4px 9px; font-size: .82rem; display: inline-flex; align-items: center; gap: 6px; }
+.lpbar button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.lpbar .dot { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.lpbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+.lpbar label { font-size: .8rem; display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.lpbar input[type=range] { width: 110px; }
+.lppanel { position: absolute; right: 10px; top: 10px; bottom: 10px; width: min(280px, 72%); overflow-y: auto; background: color-mix(in srgb, var(--panel) 95%, transparent); border: 1px solid var(--line); border-radius: 4px; padding: 10px; font-size: .84rem; display: flex; flex-direction: column; gap: 12px; }
+.lppanel .lbl { margin-bottom: 4px; }
+.lppanel .it { display: grid; grid-template-columns: 12px 1fr auto 26px; gap: 6px; align-items: center; padding: 3px 4px; border-radius: 3px; cursor: pointer; }
+.lppanel .it[aria-selected="true"] { background: var(--line); }
+.lppanel .it .k { font-family: var(--f-mono); font-size: .74rem; color: var(--muted); }
+.lppanel .it button { min-height: 24px; padding: 0 6px; }
+.lppanel .pr { display: grid; grid-template-columns: 1fr 92px; gap: 4px 8px; align-items: center; }
+.lppanel input[type=number] { width: 100%; font: 14px var(--f-mono); padding: 4px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel); color: var(--fg); }
+.lppanel .qty { font-size: .82rem; }
+.lppanel .row button { font-size: .8rem; min-height: 30px; padding: 4px 6px; }
 
 @media (max-width: 860px) {
   .app { height: auto; }
@@ -255,8 +273,10 @@ input:hover, select:hover { border-color: var(--muted); }
         <button id="tab-map" aria-pressed="true">Map</button>
         <button id="tab-3d" aria-pressed="false" disabled>3D model</button>
         <button id="prof-btn" aria-pressed="false" disabled title="Click points on the map or the model to cut a ground profile">Draw profile</button>
+        <button id="lp-btn" aria-pressed="false" disabled title="Lay out homes, commercial, mixed use, golf holes and airfields on this terrain">Land plan</button>
         <span class="hint" id="hint"></span>
       </div>
+      <div class="lpbar" id="lp-bar" hidden></div>
       <div class="pane" id="pane-map">
         <div id="map"></div>
         <div class="mapbtns" role="group" aria-label="Basemap">
@@ -268,6 +288,7 @@ input:hover, select:hover { border-color: var(--muted); }
         <canvas id="c" aria-label="3D terrain model of the selected site"></canvas>
         <div id="labels"></div>
         <div class="probe" id="probe">Hover the surface for coordinates, elevation and slope</div>
+        <div class="lppanel" id="lp-panel" hidden></div>
         <div class="empty" id="empty3d">Generate a site to see it here.</div>
       </div>
       <div class="prof" id="prof" hidden>
@@ -296,6 +317,8 @@ setTimeout(function () { if (!window.__stReady) window.__showBlocked("The map an
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script src="earth3d-zones.js"></script>
 <script src="earth3d-core.js"></script>
+<script src="landplan-core.js"></script>
+<script src="landplan-ui.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -305,6 +328,8 @@ setTimeout(function () { if (!window.__stReady) window.__showBlocked("The map an
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Sky } from "three/addons/objects/Sky.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 {
 window.__stReady = true;
 const C = window.Earth3DCore, ZONES = window.EARTH3D_ZONES;
@@ -380,7 +405,7 @@ function renderCrs() {
 }
 $("crs").onchange = e => { S.crs = e.target.value; if (S.crs === "auto") S.unitAuto = true; save(); refreshUnits(); };   // Suggested also brings back the zone's own foot
 $("units").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.unit = b.dataset.u; S.unitAuto = false; save(); refreshUnits(); });
-function refreshUnits() { const was = S.unit; renderCrs(); if (S.unit !== was) renderCrs(); renderSizes(); drawSel(); renderStats(); drawProfile(); }
+function refreshUnits() { const was = S.unit; renderCrs(); if (S.unit !== was) renderCrs(); renderSizes(); drawSel(); renderStats(); drawProfile(); plan?.refresh(); }
 
 // Which state and county the selection is in, so the right zone is offered and the site has a name.
 let placeSeq = 0, placeP = Promise.resolve();
@@ -662,9 +687,9 @@ async function getGlobal(b, cols, rows) {
   }
   return z;
 }
-async function getImagery(b) {
+async function getImagery(b, maxPx = 2048) {
   let z = 19; const px = z => (b.xmax - b.xmin) / (CIRC / 2 ** z / 256);
-  while (z > 2 && px(z) > 2048) z--;
+  while (z > 2 && px(z) > maxPx) z--;
   const m = await mosaic(b, z, (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`);
   const cw = (b.xmax - b.xmin) / m.sx, ch = (b.ymax - b.ymin) / m.sy;
   const out = document.createElement("canvas"); out.width = Math.round(cw); out.height = Math.round(ch);
@@ -686,10 +711,11 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8279, 1.1));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7d8279, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.7); scene.add(sun);
 const world = new THREE.Group(); scene.add(world);
-const uni = { uCI: { value: 1 }, uK: { value: 1 } };
+const uni = { uCI: { value: 1 }, uK: { value: 1 }, uLines: { value: 1 } };
+let plan = null, mapOverride = null, exagLocked = false;   // Land plan can take over the ground texture and hold the model at true scale
 let mesh, bndGroup, profLine, profDot, labelEls = [], tex = null, exag = 2;
 const setBg = () => { scene.background = new THREE.Color(css("--scene")); };
 setBg();
@@ -745,6 +771,7 @@ async function generate() {
 function build(b, cols, rows, z, srcName) {
   const W = (b.xmax - b.xmin) * b.kx, H = (b.ymax - b.ymin) * b.ky, N = cols * rows;
   G = { b, cols, rows, z, src: srcName, W, H, dx: W / (cols - 1), dy: H / (rows - 1), mode: S.mode, place: S.place };
+  G.key = siteKey(S);
   G.title = S.name || `${S.mode === "poly" ? "Site boundary" : "Site"} at ${b.lat.toFixed(4)}, ${b.lon.toFixed(4)}`;
   G.poly = S.mode === "poly" && S.closed ? S.pts.map(([la, lo]) => fromLL(la, lo)) : null;
   dirty = false;
@@ -773,7 +800,8 @@ function build(b, cols, rows, z, srcName) {
   $("t-dim").disabled = !G.poly; $("t-dim").checked = !!G.poly; applyColors();
   ["res", "res2", "view", "exp"].forEach(id => $(id).hidden = false);
   $("tab-3d").disabled = false; $("prof-btn").disabled = false; $("empty3d").hidden = !!renderer;
-  showTab(renderer ? "3d" : "map"); renderCrs(); renderStats(); drawProfile();
+  $("lp-btn").disabled = !renderer || !plan;
+  showTab(renderer ? "3d" : "map"); renderCrs(); renderStats(); drawProfile(); plan?.onSite();
 }
 
 // The drawn mesh is thinned to at most 1024 samples a side; everything measured or exported reads G.z in full.
@@ -784,6 +812,7 @@ function buildScene() {
   if (tex) { tex.dispose(); tex = null; }
   const st = Math.ceil((Math.max(cols, rows) - 1) / 1023), pick = n => { const a = []; for (let i = 0; i < n - 1; i += st) a.push(i); a.push(n - 1); return a; };
   const ix = pick(cols), jy = pick(rows), dc = ix.length, dr = jy.length, N = dc * dr;
+  G.disp = { ix, jy, dc, dr };
   const pos = new Float32Array(N * 3), elev = new Float32Array(N), uv = new Float32Array(N * 2), c = new THREE.Color(), grey = new THREE.Color(0xb8bcb5);
   G.baseCol = new Float32Array(N * 3); G.dimCol = new Float32Array(N * 3); G.white = new Float32Array(N * 3).fill(1); G.dimWhite = new Float32Array(N * 3);
   for (let b = 0; b < dr; b++) for (let a = 0; a < dc; a++) {
@@ -803,19 +832,19 @@ function buildScene() {
   g.computeVertexNormals();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   m.onBeforeCompile = s => {
-    s.uniforms.uCI = uni.uCI; s.uniforms.uK = uni.uK;
+    s.uniforms.uCI = uni.uCI; s.uniforms.uK = uni.uK; s.uniforms.uLines = uni.uLines;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float elev;\nvarying float vElev;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvElev = elev;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vElev;\nuniform float uCI;\nuniform float uK;")
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vElev;\nuniform float uCI;\nuniform float uK;\nuniform float uLines;")
       .replace("#include <color_fragment>", `#include <color_fragment>
         float t = vElev * uK / uCI; float w = max(fwidth(t), 0.0004);
         float f = abs(fract(t + 0.5) - 0.5); float minor = 1.0 - smoothstep(0.0, w * 1.1, f);
         float tm = t / 5.0; float wm = max(fwidth(tm), 0.0001);
         float fm = abs(fract(tm + 0.5) - 0.5); float major = 1.0 - smoothstep(0.0, wm * 1.4, fm);
         float fade = 1.0 - smoothstep(0.25, 0.6, w);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.4, max(minor * 0.35, major * 0.8) * fade);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.4, max(minor * 0.35, major * 0.8) * fade * uLines);`);
   };
-  mesh = new THREE.Mesh(g, m); world.add(mesh);
+  mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; world.add(mesh);
 
   bndGroup = new THREE.Group();
   if (G.poly) bndGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(drape(G.poly, true)), new THREE.LineBasicMaterial({ color: css("--parcel") })));
@@ -831,7 +860,14 @@ function buildScene() {
   controls.maxDistance = d * 8; controls.minDistance = d / 200;
   sun.position.set(-0.6 * d, d, 0.3 * d);
   const auto = clamp(Math.round(0.08 * d / Math.max(zmax - zmin, 1) * 2) / 2, 1, 6);
-  $("exag").value = auto; setExag(auto);
+  G.autoExag = auto; $("exag").value = auto; setExag(exagLocked ? 1 : auto);
+}
+// Redraw the model's ground from another surface on the same grid (Land plan's graded surface, or G.z again).
+function showSurface(zArr) {
+  if (!mesh) return;
+  const { ix, jy, dc, dr } = G.disp, pos = mesh.geometry.attributes.position;
+  for (let b = 0; b < dr; b++) for (let a = 0; a < dc; a++) pos.array[(b * dc + a) * 3 + 1] = zArr[jy[b] * G.cols + ix[a]] - G.zMid;
+  pos.needsUpdate = true; mesh.geometry.computeVertexNormals(); mesh.geometry.computeBoundingSphere(); mesh.geometry.computeBoundingBox();
 }
 // A line of site points laid on the ground and lifted a touch so it draws over the surface.
 function drape(pts, closed) {
@@ -878,13 +914,15 @@ function renderCI() {
 }
 $("ci").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; uni.uCI.value = +b.dataset.ci; press($("ci"), x => x === b); });
 function setExag(v) { exag = v; world.scale.y = v; $("exag-out").textContent = v + "×"; }
+function lockExag(on) { exagLocked = on; $("exag").disabled = on; if (G) { const v = on ? 1 : G.autoExag; $("exag").value = v; setExag(v); } }
 $("exag").addEventListener("input", e => setExag(+e.target.value));
 function applyColors() {
   if (!mesh) return;
-  const drp = $("t-img").checked && tex, dim = $("t-dim").checked && G.poly;
+  const drp = mapOverride || ($("t-img").checked && tex), dim = !mapOverride && $("t-dim").checked && G.poly;
   mesh.geometry.attributes.color.array.set(drp ? (dim ? G.dimWhite : G.white) : (dim ? G.dimCol : G.baseCol));
   mesh.geometry.attributes.color.needsUpdate = true;
-  mesh.material.map = drp ? tex : null; mesh.material.needsUpdate = true;
+  uni.uLines.value = mapOverride ? 0 : 1;
+  mesh.material.map = drp || null; mesh.material.needsUpdate = true;
 }
 $("t-img").onchange = applyColors; $("t-dim").onchange = applyColors;
 $("t-bnd").onchange = e => { if (bndGroup) bndGroup.visible = e.target.checked; };
@@ -893,9 +931,16 @@ async function loadDrape(b) {
   try {
     const cv = await getImagery(b);
     if (G !== mine) return;
+    G.imagery = cv; plan?.onImagery();
     tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer?.capabilities.getMaxAnisotropy() || 1;
     $("t-img").disabled = false; $("img-st").textContent = "";
   } catch { if (G === mine) $("img-st").textContent = "(unavailable)"; }
+}
+// Land plan is looked at up close, so it asks once per site for the aerial at twice the detail.
+async function sharpen() {
+  const mine = G; if (!mine || mine.sharp) return; mine.sharp = true;
+  try { const cv = await getImagery(mine.b, 4096); if (G !== mine) return; G.imagery = cv; if (tex) { tex.dispose(); } tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer?.capabilities.getMaxAnisotropy() || 1; plan?.onImagery(); applyColors(); }
+  catch { mine.sharp = false; }
 }
 
 // ---------------------------------------------------------------- probe and clicks on the model
@@ -918,8 +963,12 @@ function doProbe() {
 }
 canvas.addEventListener("pointerdown", e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener("pointerup", e => {
-  if (!P.on || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;   // a drag is an orbit, not a point
+  if (!P.on || plan?.wantsClicks() || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;   // a drag is an orbit, not a point
   const p = hitAt(e); if (p) addProfPoint(p[0], p[1]);
+});
+canvas.addEventListener("pointerup", e => {
+  if (!plan?.wantsClicks() || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5 || e.button !== 0) return;
+  const p = hitAt(e); if (p) plan.click(p[0], p[1], e.detail);
 });
 
 // ================================================================ profile
@@ -927,6 +976,7 @@ canvas.addEventListener("pointerup", e => {
 const P = { on: false, pts: [], samples: null };
 function setProfOn(on) {
   if (on && !G) return;
+  if (on) plan?.cancelDraw();
   P.on = on; $("prof-btn").setAttribute("aria-pressed", on); $("prof-btn").textContent = on ? "Finish profile" : "Draw profile";
   if (on) { P.pts = []; P.samples = null; $("prof").hidden = false; drawProfile(); }
   syncMode(); setHint();
@@ -1091,12 +1141,24 @@ function resize() {
 }
 const ro = new ResizeObserver(resize); ro.observe(canvas.parentElement);
 const mapRo = new ResizeObserver(() => map.invalidateSize()); mapRo.observe($("pane-map"));
-renderer?.setAnimationLoop(() => { if ($("pane-3d").hidden || !G) return; controls.update(); renderer.render(scene, camera); placeLabels(); });
+renderer?.setAnimationLoop(() => { if ($("pane-3d").hidden || !G) return; controls.update(); plan?.tick(); renderer.render(scene, camera); placeLabels(); });
+
+// ================================================================ land plan
+// The layout tools live in landplan-ui.js; this is everything they may touch.
+if (renderer && window.LandPlanUI && window.LandPlanCore) {
+  try {
+    plan = window.LandPlanUI({ THREE, Sky, GLTFExporter, C, $, css, esc, num, clamp, scene, world, camera, controls, renderer, canvas, sun, hemi,
+      site: () => G, siteKey: () => G.key, uk, U, unit: () => S.unit, fmtArea, fmtLen, toLL: (x, y) => toLL(x, y), fromLL: (lat, lon) => fromLL(lat, lon),
+      toEN, crs: crsOfG, drape, showSurface, lockExag, status, download, fileBase, headerLines, resize, setBg, showTab,
+      setTerrainMap: t => { mapOverride = t; applyColors(); }, labels: on => { $("labels").hidden = !on; },
+      stopProfile: () => setProfOn(false), sharpen });
+  } catch (e) { console.error(e); plan = null; }
+}
 
 // ================================================================ start
 renderSizes(); renderSites(); syncMode(); renderCrs(); drawSel(); setHint(); fitSite();
 if (siteBox() && !S.place) lookupPlace();
-window.__earth = { state: () => S, site: () => G, profile: () => P };   // for the studio and for checks; read-only use
+window.__earth = { state: () => S, site: () => G, profile: () => P, plan: () => plan, camera, controls };   // for the studio and for checks; read-only use
 fetch("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/0/0/0.png", { cache: "no-store" })
   .then(r => { if (!r.ok) throw Error(r.status); if (siteBox()) generate(); })
   .catch(() => window.__showBlocked("A test download from the elevation service failed."));
