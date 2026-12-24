@@ -7,7 +7,8 @@
 # --assets is a folder of public-domain (CC0) Poly Haven files. With it the sky is a photographed one
 # (autumn_field_puresky_4k.exr), roofs and bark use scanned textures, and the page's simple trees are replaced by
 # trees grown with Blender's Sapling Tree Gen add-on (needs that add-on installed). Without it, a computed sky
-# and the simple shapes are used.
+# and the simple trees are used. Houses and larger buildings always get real windows, doors, porches, canopies
+# and copings built over the page's plain shapes (--plain-buildings turns that off).
 #
 # --cam is the camera position and the point it looks at, in the page's own 3D coordinates: x east, y up
 # (metres above the middle of the site's elevation range), z south. Without it the camera takes a three-quarter
@@ -21,7 +22,7 @@ ap.add_argument("glb"); ap.add_argument("out")
 ap.add_argument("--cam", type=float, nargs=6); ap.add_argument("--res", type=int, nargs=2, default=[2560, 1440])
 ap.add_argument("--samples", type=int, default=256); ap.add_argument("--hour", type=float, default=15.0)
 ap.add_argument("--exposure", type=float, default=None); ap.add_argument("--lens", type=float, default=35.0); ap.add_argument("--cpu", action="store_true")
-ap.add_argument("--assets", default=""); ap.add_argument("--keep-trees", action="store_true", help="keep the page's simple trees")
+ap.add_argument("--plain-buildings", action="store_true", help="leave houses and buildings as the page sent them"); ap.add_argument("--assets", default=""); ap.add_argument("--keep-trees", action="store_true", help="keep the page's simple trees")
 ap.add_argument("--south", action="store_true", help="site is in the southern hemisphere (sun passes to the north)")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 t0 = time.time()
@@ -195,6 +196,126 @@ for m in bpy.data.materials:
 
 # smooth shading on the ground
 for poly in terrain.data.polygons: poly.use_smooth = True
+
+# ---------------------------------------------------------------- building detail
+# The page sends houses as plain boxes with windows painted on, and larger buildings as walls with one painted
+# bay repeated. Here real parts are built over them: window frames and glass, doors, porches, corner boards and
+# chimneys on houses; brick walls with real windows on the upper floors of mixed-use buildings; canopies over shop
+# fronts and a coping along flat roofs. Everything is read from the imported shapes themselves.
+_inv = terrain.matrix_world.inverted(); _down = (_inv.to_3x3() @ Vector((0, 0, -1))).normalized()
+def ground_z(x, y, fallback):
+    hit, loc, nrm, idx = terrain.ray_cast(_inv @ Vector((x, y, hi.z + 500)), _down)
+    return (terrain.matrix_world @ loc).z if hit else fallback
+
+class Boxes:
+    """Many small boxes gathered into one mesh, so a thousand window frames are one object."""
+    def __init__(self): self.v = []; self.f = []
+    def add(self, c, ex, ey, ez):   # centre and three half-extent vectors
+        i = len(self.v)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1): self.v.append(tuple(c + ex * sx + ey * sy + ez * sz))
+        for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): self.f.append(tuple(i + k for k in q))
+    def build(self, name, mat):
+        if not self.v: return None
+        import bmesh
+        me = bpy.data.meshes.new(name); me.from_pydata(self.v, [], self.f); me.update()
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new(name, me); scene.collection.objects.link(o); me.materials.append(mat); return o
+
+def plain(name, color, rough, metal=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True; p = principled(m)
+    p.inputs["Base Color"].default_value = (*color, 1); p.inputs["Roughness"].default_value = rough; p.inputs["Metallic"].default_value = metal; return m
+
+def uses(o, prefix): return bool(o.material_slots) and o.material_slots[0].material is not None and o.material_slots[0].material.name.startswith(prefix)
+
+def detail_buildings():
+    UP = Vector((0, 0, 1))
+    frames, glass, trim, slab, doors, stacks, canopy, coping = (Boxes() for _ in range(8))
+    # ---- houses
+    bodies = [o for o in meshes if uses(o, "lp_wall")]; info = []
+    for o in bodies:
+        M = o.matrix_world; cols = [M.col[i].xyz for i in range(3)]; iu = max(range(3), key=lambda i: abs(cols[i].z))
+        ax = cols[0] if iu != 0 else cols[1]; ay = cols[3 - iu - (0 if iu != 0 else 1)]
+        pts = [M @ Vector(c) for c in o.bound_box]; zb = min(q.z for q in pts); zt = max(q.z for q in pts)
+        c = Vector((sum(q.x for q in pts) / 8, sum(q.y for q in pts) / 8, 0.0))
+        ux = Vector((ax.x, ax.y, 0)); w = ux.length; ux /= w; uy = Vector((ay.x, ay.y, 0)); d = uy.length; uy /= d
+        info.append((o, c, ux, uy, w, d, zb, zt, round(math.degrees(math.atan2(ux.y, ux.x)) % 180.0)))
+    random.seed(5)
+    for o, c, ux, uy, w, d, zb, zt, ang in info:
+        # houses on a block face away from its middle: the front is the long side further from the block's centre
+        near = [q[1] for q in info if abs(q[8] - ang) < 2 and (q[1] - c).length < 260]
+        mid = sum(near, Vector((0, 0, 0))) / len(near); front = 1.0 if (c - mid).dot(uy) >= 0 else -1.0
+        Ht = zt - zb; z0 = zb + 0.406 * Ht; z1 = zb + 0.766 * Ht; zm = (z0 + z1) / 2; hh = (z1 - z0) / 2
+        for n, t, W, half in ((uy, ux, w, d / 2), (-uy, ux, w, d / 2), (ux, uy, d, w / 2), (-ux, uy, d, w / 2)):
+            is_front = n.dot(uy) * front > 0.5
+            for uc in (0.1875, 0.508, 0.8125):
+                if is_front and uc == 0.508: continue
+                hw = 0.078 * W; fc = c + n * half + t * ((uc - 0.5) * W) + UP * zm
+                frames.add(fc + n * 0.03, t * (hw + 0.08), n * 0.05, UP * (hh + 0.08)); glass.add(fc + n * 0.07, t * hw, n * 0.02, UP * hh)
+                frames.add(fc + n * 0.09, t * 0.03, n * 0.012, UP * hh); frames.add(fc + n * 0.09, t * hw, n * 0.012, UP * 0.03)   # glazing bars
+                trim.add(fc + n * 0.08 - UP * (hh + 0.11), t * (hw + 0.14), n * 0.09, UP * 0.035)                                  # sill
+        for sx in (-1, 1):
+            for sy in (-1, 1): trim.add(c + ux * (sx * w / 2) + uy * (sy * d / 2) + UP * ((zb + zt) / 2), ux * 0.07, uy * 0.07, UP * (Ht / 2))
+        n = uy * front; fc = c + n * (d / 2); out = fc + n * 1.1; zg = ground_z(out.x, out.y, zb + 0.6); floor = zg + 0.28
+        sw = max(0.95, 0.078 * w + 0.12); dm = fc + UP * ((floor + z1) / 2); dh = (z1 - floor) / 2   # a door with side lights, wide enough to cover the painted window
+        dt = min(z1, floor + 2.1)   # a door of ordinary height, with a glazed light over it up to the window heads
+        frames.add(dm + n * 0.02, ux * sw, n * 0.04, UP * (dh + 0.09)); doors.add(fc + n * 0.07 + UP * ((floor + dt) / 2), ux * 0.48, n * 0.03, UP * ((dt - floor) / 2))
+        if z1 - dt > 0.35: glass.add(fc + n * 0.07 + UP * ((dt + 0.1 + z1 - 0.08) / 2), ux * 0.48, n * 0.02, UP * ((z1 - dt - 0.18) / 2))
+        for sx in (-1, 1): glass.add(dm + n * 0.07 + ux * (sx * (0.48 + sw) / 2) + UP * 0.15, ux * ((sw - 0.48) / 2 - 0.09), n * 0.02, UP * (dh - 0.3))
+        slab.add(fc + n * 1.0 + UP * ((zg - 0.4 + floor) / 2), ux * 2.0, n * 1.0, UP * ((floor - zg + 0.4) / 2))
+        slab.add(fc + n * 2.3 + UP * ((zg - 0.4 + floor - 0.14) / 2), ux * 0.6, n * 0.3, UP * ((floor - 0.14 - zg + 0.4) / 2))            # the step down
+        roof_z = z1 + 0.45; trim.add(fc + n * 1.1 + UP * roof_z, ux * 2.2, n * 1.2, UP * 0.07)
+        for sx in (-1, 1): trim.add(fc + n * 1.9 + ux * (sx * 1.85) + UP * ((floor + roof_z) / 2), ux * 0.07, n * 0.07, UP * ((roof_z - floor) / 2))
+        if random.random() < 0.4: stacks.add(c + ux * (w * 0.27) + UP * (zt + 0.16 * d + 0.5), ux * 0.3, uy * 0.3, UP * (0.16 * d + 0.5))
+    # ---- larger buildings, wall by wall
+    def walls(o):
+        me = o.data; M = o.matrix_world; pts = [M @ v.co for v in me.vertices]; cen = sum(pts, Vector((0, 0, 0))) / len(pts)
+        for poly in me.polygons:
+            q = [pts[i] for i in poly.vertices]
+            if len(q) < 3: continue
+            za = min(v.z for v in q); zb2 = max(v.z for v in q)
+            if zb2 - za < 1.0: continue
+            low = sorted(q, key=lambda v: v.z)[:2]; a, b = low[0].copy(), low[1].copy(); a.z = b.z = 0
+            L = (b - a).length
+            if L < 1.0: continue
+            t = (b - a) / L; n = Vector((t.y, -t.x, 0)); m = (a + b) / 2
+            if n.dot(m - Vector((cen.x, cen.y, 0))) < 0: n = -n
+            yield a, t, L, n, za, zb2
+    seen = set(); where = {}
+    for o in meshes:
+        for kind in ("lp_flats", "lp_store", "lp_glass"):
+            if not uses(o, kind): continue
+            for a, t, L, n, za, zb2 in walls(o):
+                key = (round(a.x, 1), round(a.y, 1), round(L, 1), round(za, 1), round(zb2, 1))   # a wall is two triangles
+                if key in seen: continue
+                seen.add(key); mid = a + t * (L / 2)
+                if kind not in where or L > where[kind][0]: where[kind] = (L, mid, n, za)
+                coping.add(mid + n * 0.04 + UP * (zb2 + 0.06), t * (L / 2 + 0.14), n * 0.2, UP * 0.07)
+                if kind == "lp_store" and zb2 - za < 9.5:
+                    canopy.add(mid + n * 0.85 + UP * (za + 0.64 * (zb2 - za)), t * (L / 2), n * 0.85, UP * 0.07)
+                if kind == "lp_flats":
+                    bays = max(1, round(L / 3.8)); floors = max(1, round((zb2 - za) / 3.3)); bw = L / bays; fh = (zb2 - za) / floors
+                    for i in range(bays):
+                        for j in range(floors):
+                            for uc in (0.3125, 0.703):
+                                fc = a + t * ((i + uc) * bw) + n * 0.0 + UP * (za + (j + 0.525) * fh); hw = 0.14 * bw; hh = 0.245 * fh
+                                frames.add(fc + n * 0.03, t * (hw + 0.07), n * 0.06, UP * (hh + 0.07)); glass.add(fc + n * 0.08, t * hw, n * 0.02, UP * hh)
+                                frames.add(fc + n * 0.1, t * 0.025, n * 0.012, UP * hh); trim.add(fc + n * 0.09 - UP * (hh + 0.1), t * (hw + 0.12), n * 0.1, UP * 0.04)
+    for m in bpy.data.materials:
+        if m.name.startswith("lp_flats") and scanned(m, "red_brick_03", 1.4): principled(m).inputs["Roughness"].default_value = 0.85
+    made = [frames.build("lp_frames", plain("lp_frame_paint", (0.86, 0.86, 0.84), 0.5)), glass.build("lp_panes", plain("lp_pane_glass", (0.32, 0.38, 0.42), 0.03, 1.0)),
+            trim.build("lp_trim", plain("lp_trim_paint", (0.9, 0.9, 0.88), 0.6)), slab.build("lp_porches", plain("lp_porch_concrete", (0.55, 0.54, 0.5), 0.9)),
+            doors.build("lp_doors", plain("lp_door_paint", (0.10, 0.05, 0.035), 0.4)), stacks.build("lp_chimneys", plain("lp_chimney_brick", (0.30, 0.13, 0.09), 0.9)),
+            canopy.build("lp_canopies", plain("lp_canopy_metal", (0.07, 0.075, 0.08), 0.35, 0.8)), coping.build("lp_coping", plain("lp_coping_stone", (0.72, 0.71, 0.67), 0.8))]
+    if info: q = info[len(info) // 2]; print("LP building detail: a house stands at --cam coordinates %.0f %.0f %.0f, front facing %.2f %.2f" % (q[1].x, q[6], -q[1].y, (q[3] * 1).x, -(q[3]).y))
+    for kind, (L, mid, n, za) in where.items(): print("LP building detail: longest %s wall is %.0f m, centred at --cam coordinates %.0f %.0f %.0f, facing %.2f %.2f" % (kind, L, mid.x, za, -mid.y, n.x, -n.y))
+    print("LP building detail: %d houses, %d window and door parts, %d canopy and coping runs" % (len(bodies), (len(frames.v) + len(glass.v)) // 8, (len(canopy.v) + len(coping.v)) // 8))
+
+if not a.plain_buildings:
+    try: detail_buildings()
+    except Exception as e:
+        import traceback; traceback.print_exc(); print("LP building detail: skipped (%s)" % e)
 
 # ---------------------------------------------------------------- real trees in place of the page's simple ones
 def grow_trees():
