@@ -844,7 +844,7 @@ function buildScene() {
         float fade = 1.0 - smoothstep(0.25, 0.6, w);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.4, max(minor * 0.35, major * 0.8) * fade * uLines);`);
   };
-  mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; world.add(mesh);
+  m.name = "lp_terrain"; mesh = new THREE.Mesh(g, m); mesh.name = "terrain"; mesh.receiveShadow = true; world.add(mesh);
 
   bndGroup = new THREE.Group();
   if (G.poly) bndGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(drape(G.poly, true)), new THREE.LineBasicMaterial({ color: css("--parcel") })));

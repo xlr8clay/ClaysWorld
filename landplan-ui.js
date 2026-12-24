@@ -263,6 +263,8 @@
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const dxh = hgt[j * w + (i + 1) % w] - hgt[j * w + i], dyh = hgt[((j + 1) % h) * w + i] - hgt[j * w + i], q = (j * w + i) * 4; d.data[q] = clamp(128 + dxh * 2200, 0, 255); d.data[q + 1] = clamp(128 + dyh * 2200, 0, 255); d.data[q + 2] = 255; d.data[q + 3] = 255; } x.putImageData(d, 0, 0); });
       mats.waves.colorSpace = THREE.NoColorSpace;
       mats.water = new THREE.MeshStandardMaterial({ color: 0x143a46, roughness: 0.07, metalness: 0.05, envMapIntensity: 1.5, normalMap: mats.waves, normalScale: new THREE.Vector2(0.05, 0.05), transparent: true, opacity: 0.94 });
+      // named so a renderer that opens the exported scene can tell glass from leaves from water
+      for (const k of Object.keys(mats)) if (mats[k].isMaterial) mats[k].name = 'lp_' + k;
     }
     // shared shapes
     const geo = {};
